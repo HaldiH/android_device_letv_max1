@@ -63,17 +63,25 @@ on init
     write /dev/cpuctl/smsg/cpu.shares 52
     write /dev/cpuctl/smsg/cpu.upmigrate_discourage 1
 
-    # Add for fpc fingerprints permission
-    chmod 0664 /sys/bus/spi/devices/spi12.0/irq
-    chown system system /sys/bus/spi/devices/spi12.0/irq
-    chmod 0660 /sys/bus/spi/devices/spi12.0/report_home
-    chown system system /sys/bus/spi/devices/spi12.0/report_home
-    chmod 0660 /sys/devices/soc/soc:fpc_fpc1020/update_info
-    chown system system /sys/devices/soc/soc:fpc_fpc1020/update_info
-    chmod 0660 /sys/bus/spi/devices/spi12.0/screen_state
-    chown system system /sys/bus/spi/devices/spi12.0/screen_state
-    chmod 0660 /sys/bus/spi/devices/spi12.0/clk_enable
-    chown system system /sys/bus/spi/devices/spi12.0/clk_enable
+    # max1: LeEco fpc1020 TEE driver on spi10.0 (EUI fingerprint HAL ABI)
+    chown system system /sys/bus/spi/devices/spi10.0/irq
+    chmod 0660 /sys/bus/spi/devices/spi10.0/irq
+    chown system system /sys/bus/spi/devices/spi10.0/clk_enable
+    chmod 0660 /sys/bus/spi/devices/spi10.0/clk_enable
+    chown system system /sys/bus/spi/devices/spi10.0/spi_prepare
+    chmod 0660 /sys/bus/spi/devices/spi10.0/spi_prepare
+    chown system system /sys/bus/spi/devices/spi10.0/wakeup_enable
+    chmod 0660 /sys/bus/spi/devices/spi10.0/wakeup_enable
+    chown system system /sys/bus/spi/devices/spi10.0/hw_reset
+    chmod 0660 /sys/bus/spi/devices/spi10.0/hw_reset
+    chown system system /sys/bus/spi/devices/spi10.0/pinctl_set
+    chmod 0660 /sys/bus/spi/devices/spi10.0/pinctl_set
+    chown system system /sys/bus/spi/devices/spi10.0/fabric_vote
+    chmod 0660 /sys/bus/spi/devices/spi10.0/fabric_vote
+    chown system system /sys/bus/spi/devices/spi10.0/bus_lock
+    chmod 0660 /sys/bus/spi/devices/spi10.0/bus_lock
+    chown system system /sys/bus/spi/devices/spi10.0/spi_owner
+    chmod 0660 /sys/bus/spi/devices/spi10.0/spi_owner
 
     # Laser AF
     chown system system /dev/stmvl6180_ranging
@@ -292,6 +300,7 @@ on post-fs-data
     mkdir /data/fpc_images/verify 0770 system system
     mkdir /data/fpc_images/enroll 0770 system system
     mkdir /data/fpc 0770 system system
+    mkdir /data/fpcd 0770 system system
 
     # Create directory for TZ Apps
     mkdir /data/misc/qsee 0770 system system

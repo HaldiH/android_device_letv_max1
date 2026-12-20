@@ -15,3 +15,4 @@ genfscon proc /tri-state-key                          u:object_r:proc_touchpanel
 genfscon proc /touchpanel                             u:object_r:proc_touchpanel:s0
 genfscon sysfs /devices/soc.0/qcom,cpubw.33/devfreq/qcom,cpubw.33/bw_hwmon/guard_band_mbps u:object_r:sysfs_devices_system_cpu:s0
 genfscon sysfs /devices/soc.0/qcom,cpubw.33/devfreq/qcom,cpubw.33/bw_hwmon/io_percent u:object_r:sysfs_devices_system_cpu:s0
+genfscon sysfs /devices/soc.0/f9966000.spi/spi_master/spi10/spi10.0 u:object_r:sysfs_fingerprint:s0
