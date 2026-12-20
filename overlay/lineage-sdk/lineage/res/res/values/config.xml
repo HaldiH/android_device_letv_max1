@@ -98,4 +98,14 @@
             1 - Supported, but only on/off mode
             2 - Supported with variable brightness control -->
     <integer name="config_deviceSupportsButtonBrightnessControl">1</integer>
+
+    <!-- max1 mute switch -->
+    <string-array name="config_deviceKeyHandlerLibs" translatable="false">
+        <item>/system/priv-app/LineageParts/LineageParts.apk</item>
+        <item>/system/priv-app/Max1KeyHandler/Max1KeyHandler.apk</item>
+    </string-array>
+    <string-array name="config_deviceKeyHandlerClasses" translatable="false">
+        <item>org.lineageos.lineageparts.gestures.KeyHandler</item>
+        <item>org.lineageos.max1.keyhandler.KeyHandler</item>
+    </string-array>
 </resources>

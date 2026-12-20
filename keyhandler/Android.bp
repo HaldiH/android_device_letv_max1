@@ -1,0 +1,20 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+// LeEco Le Max (max1) mute switch handler, loaded into system_server
+// through config_deviceKeyHandlerLibs/Classes.
+
+android_app {
+    name: "Max1KeyHandler",
+    srcs: ["src/**/*.java"],
+    certificate: "platform",
+    platform_apis: true,
+    privileged: true,
+    // loaded reflectively by system_server: keep everything
+    optimize: {
+        enabled: false,
+    },
+    dex_preopt: {
+        enabled: false,
+    },
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.lineageos.max1.keyhandler"
+    android:sharedUserId="android.uid.system">
+    <application android:label="Max1KeyHandler" android:persistent="false" />
+</manifest>
