@@ -61,7 +61,6 @@ void property_override(char const prop[], char const value[], bool add = true)
 
 void vendor_load_properties() {
     struct sysinfo sys;
-    int rf_version = stoi(android::base::GetProperty("ro.boot.rf_v1", ""));
 
     const auto set_ro_product_prop = [](const std::string &source,
             const std::string &prop, const std::string &value) {
@@ -69,41 +68,11 @@ void vendor_load_properties() {
         property_override(prop_name.c_str(), value.c_str(), false);
     };
 
-    switch (rf_version) {
-    case 14:
-        /* China model */
-        for (const auto &source : ro_product_props_default_source_order) {
-            set_ro_product_prop(source, "model", "ONE A2001");
-        }
-        property_override("ro.rf_version", "TDD_FDD_Ch_All");
-        property_override("telephony.lteOnCdmaDevice", "1");
-        property_override("ro.telephony.default_network", "20,20");
-        break;
-    case 24:
-        /* Europe / Asia model */
-        for (const auto &source : ro_product_props_default_source_order) {
-            set_ro_product_prop(source, "model", "ONE A2003");
-        }
-        property_override("ro.rf_version", "TDD_FDD_Eu");
-        property_override("ro.telephony.default_network", "9,9");
-        break;
-    case 34:
-        /* America model */
-        for (const auto &source : ro_product_props_default_source_order) {
-            set_ro_product_prop(source, "model", "ONE A2005");
-        }
-        property_override("ro.rf_version", "TDD_FDD_Am");
-        property_override("telephony.lteOnCdmaDevice", "1");
-        property_override("ro.telephony.default_network", "9,9");
-        break;
-    default:
-        LOG(ERROR) << __func__ << ": unexcepted rf version!";
-    }
-
-    property_override("ro.build.product", "OnePlus2");
     for (const auto &source : ro_product_props_default_source_order) {
-        set_ro_product_prop(source, "device", "OnePlus2");
+        set_ro_product_prop(source, "model", "Le Max");
+        set_ro_product_prop(source, "device", "max1");
     }
+    property_override("ro.build.product", "max1");
 
     /* Dalvik props */
     sysinfo(&sys);

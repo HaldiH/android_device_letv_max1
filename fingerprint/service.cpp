@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#define LOG_TAG "android.hardware.biometrics.fingerprint@2.1-service.oneplus2"
+#define LOG_TAG "android.hardware.biometrics.fingerprint@2.1-service.max1"
 
 #include <android/log.h>
 #include <hidl/HidlSupport.h>

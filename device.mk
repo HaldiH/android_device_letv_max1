@@ -20,7 +20,7 @@ $(call inherit-product, vendor/oneplus/oneplus2/oneplus2-vendor.mk)
 DEVICE_PACKAGE_OVERLAYS += $(LOCAL_PATH)/overlay
 
 # Soong namespaces
-PRODUCT_SOONG_NAMESPACES += device/oneplus/oneplus2
+PRODUCT_SOONG_NAMESPACES += device/letv/max1
 
 # Permissions
 PRODUCT_COPY_FILES += \
@@ -62,7 +62,7 @@ TARGET_BOOTANIMATION_HALF_RES := true
 
 # Device uses high-density artwork where available
 PRODUCT_AAPT_CONFIG := normal
-PRODUCT_AAPT_PREF_CONFIG := xxhdpi
+PRODUCT_AAPT_PREF_CONFIG := xxxhdpi
 
 # Haters gonna hate..
 PRODUCT_CHARACTERISTICS := nosdcard
@@ -153,7 +153,7 @@ PRODUCT_PACKAGES += \
 
 # Fingerprint sensor
 PRODUCT_PACKAGES += \
-    android.hardware.biometrics.fingerprint@2.0-service.oneplus2
+    android.hardware.biometrics.fingerprint@2.0-service.max1
 
 # For config.fs
 PRODUCT_PACKAGES += \
@@ -232,7 +232,7 @@ PRODUCT_PACKAGES += \
 
 # Lights
 PRODUCT_PACKAGES += \
-    android.hardware.light@2.0-service.oneplus2
+    android.hardware.light@2.0-service.max1
 
 # LiveDisplay
 PRODUCT_PACKAGES += \
@@ -279,7 +279,7 @@ PRODUCT_COPY_FILES += \
 # Ramdisk
 PRODUCT_PACKAGES += \
     fstab.qcom \
-    init.oneplus2.power.sh \
+    init.max1.power.sh \
     init.program_bdaddr.sh \
     init.qcom.bt.sh \
     init.qcom.power.rc \
@@ -292,7 +292,6 @@ PRODUCT_PACKAGES += \
 
 # Recovery
 PRODUCT_PACKAGES += \
-    librecovery_updater_oneplus2
 
 # RenderScript
 PRODUCT_PACKAGES += \
@@ -326,7 +325,7 @@ PRODUCT_PACKAGES += \
 
 # Touch
 PRODUCT_PACKAGES += \
-    vendor.lineage.touch@1.0-service.oneplus2
+    vendor.lineage.touch@1.0-service.max1
 
 # Trust HAL
 PRODUCT_PACKAGES += \
