@@ -9,8 +9,8 @@
 set -e
 
 # Required!
-DEVICE=oneplus2
-VENDOR=oneplus
+DEVICE=max1
+VENDOR=letv
 
 # Load extract_utils and do some sanity checks
 MY_DIR="${BASH_SOURCE%/*}"

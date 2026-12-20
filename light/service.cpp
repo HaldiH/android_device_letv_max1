@@ -231,11 +231,12 @@ int main() {
         return -errno;
     }
 
+    // max1: the LeEco DT has no synchronised "rgb" LED node; writes to a
+    // stream that failed to open are no-ops, so keep going without it.
     std::ofstream rgbBlink(kRgbBlinkPath);
     if (!rgbBlink) {
-        LOG(ERROR) << "Failed to open " << kRgbBlinkPath << ", error=" << errno
-                   << " (" << strerror(errno) << ")";
-        return -errno;
+        LOG(WARNING) << "Failed to open " << kRgbBlinkPath << ", error=" << errno
+                     << " (" << strerror(errno) << "), continuing without it";
     }
 
     android::sp<ILight> service = new Light(

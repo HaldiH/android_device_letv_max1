@@ -60,7 +60,7 @@ BOARD_KERNEL_IMAGE_NAME := Image.gz-dtb
 TARGET_KERNEL_ARCH := arm64
 TARGET_KERNEL_HEADER_ARCH := arm64
 TARGET_KERNEL_SOURCE := kernel/letv/msm8994
-TARGET_KERNEL_CONFIG := max1_defconfig
+TARGET_KERNEL_CONFIG := lineageos_max1_defconfig
 
 # Audio
 AUDIO_FEATURE_ENABLED_ACDB_LICENSE := true
@@ -185,4 +185,4 @@ WPA_SUPPLICANT_VERSION := VER_0_8_X
 TARGET_RECOVERY_FSTAB := $(PLATFORM_PATH)/rootdir/etc/fstab.qcom
 
 # inherit from the proprietary version
-include vendor/oneplus/oneplus2/BoardConfigVendor.mk
+include vendor/letv/max1/BoardConfigVendor.mk
