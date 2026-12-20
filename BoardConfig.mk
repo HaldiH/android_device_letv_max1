@@ -160,6 +160,7 @@ BOARD_PLAT_PRIVATE_SEPOLICY_DIR += $(PLATFORM_PATH)/sepolicy/private
 
 # Shims
 TARGET_LD_SHIM_LIBS := \
+    /system/vendor/lib/hw/camera.msm8994.so|libshim_camera.so \
     /system/vendor/lib64/lib-imsvt.so|libshims_ims.so \
     /system/vendor/lib64/lib-imsdpl.so|libshims_boringssl.so \
     /system/vendor/lib/libmmcamera2_stats_algorithm.so|libshim_atomic.so \

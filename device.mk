@@ -118,7 +118,7 @@ PRODUCT_PACKAGES += \
     android.hardware.camera.provider@2.4-service \
 
 PRODUCT_PACKAGES += \
-    camera.msm8994 \
+    libqomx_core \
     libshim_atomic \
     sensors.hal.tof \
     Snap
@@ -364,3 +364,7 @@ $(call inherit-product, device/oppo/common/common.mk)
 # Mute switch
 PRODUCT_PACKAGES += \
     Max1KeyHandler
+
+PRODUCT_PACKAGES += \
+    libshim_camera \
+    libcamera_clien6
