@@ -25,6 +25,7 @@ extern "C" void _ZN7android5FenceD1Ev(void *self) {
  */
 #include <hardware/camera_common.h>
 #include <hardware/hardware.h>
+#include <hardware/camera3.h>
 
 #include <elf.h>
 #include <errno.h>
@@ -87,9 +88,29 @@ static camera_module_t &real() {
     return *g_real;
 }
 
+/*
+ * The EUI HAL3 flush() dereferences NULL when the framework flushes before
+ * reconfiguring streams (e.g. switching to video). Report flush as a no-op:
+ * Camera3Device then simply waits for in-flight requests to drain.
+ */
+static camera3_device_ops_t g_ops;
+static bool g_ops_init;
+
+static int noop_flush(const struct camera3_device *) { return 0; }
+
 static int fwd_open(const hw_module_t *, const char *id, hw_device_t **dev) {
     real(); /* merge views; the HAL checks module == &HMX.common */
-    return HMX.common.methods->open(&HMX.common, id, dev);
+    int ret = HMX.common.methods->open(&HMX.common, id, dev);
+    if (ret == 0 && dev && *dev && (*dev)->version >= CAMERA_DEVICE_API_VERSION_3_0) {
+        camera3_device_t *cam = reinterpret_cast<camera3_device_t *>(*dev);
+        if (!g_ops_init) {
+            g_ops = *cam->ops;
+            g_ops.flush = noop_flush;
+            g_ops_init = true;
+        }
+        cam->ops = &g_ops;
+    }
+    return ret;
 }
 static hw_module_methods_t fwd_methods = {.open = fwd_open};
 

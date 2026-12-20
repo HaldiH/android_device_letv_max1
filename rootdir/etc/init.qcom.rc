@@ -752,3 +752,8 @@ service program_bdaddr /vendor/bin/init.program_bdaddr.sh
 
 on property:apexd.status=ready
     mount none /system/etc/swcodec/ld.config.txt /apex/com.android.media.swcodec/etc/ld.config.txt bind
+
+# max1: if the camera provider (EUI HAL) dies, the mm-qcamera-daemon keeps a
+# stale session and no camera is enumerated anymore: restart it too.
+on property:init.svc.vendor.camera-provider-2-4=restarting
+    restart qcamerasvr
