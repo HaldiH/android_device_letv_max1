@@ -367,4 +367,5 @@ PRODUCT_PACKAGES += \
 
 PRODUCT_PACKAGES += \
     libshim_camera \
+    libshim3a \
     libcamera_clien6

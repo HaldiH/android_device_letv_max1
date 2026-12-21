@@ -26,6 +26,7 @@ extern "C" void _ZN7android5FenceD1Ev(void *self) {
 #include <hardware/camera_common.h>
 #include <hardware/hardware.h>
 #include <hardware/camera3.h>
+#include <hardware/gralloc.h>
 
 #include <elf.h>
 #include <errno.h>
@@ -89,10 +90,336 @@ static camera_module_t &real() {
 }
 
 /*
- * The EUI HAL3 flush() dereferences NULL when the framework flushes before
- * reconfiguring streams (e.g. switching to video). Report flush as a no-op:
- * Camera3Device then simply waits for in-flight requests to drain.
+ * The EUI HAL3 flush() walks mStreamInfo and calls stop()/start() on every
+ * stream's channel (stream->priv) without a NULL check; a stream without a
+ * channel crashed the provider (seen when switching to video). Give such
+ * streams a dummy channel whose virtual methods all return 0 for the
+ * duration of flush.
+ *   QCamera3HardwareInterface (camera3_device_t.priv):
+ *     +0x2655c  List<stream_info_t*> sentinel node pointer
+ *   node: [0] stream_info_t*, [8] next;  stream_info_t: [0] camera3_stream_t*
  */
+static const size_t kStreamInfoListOff = 0x26400 + 348;
+static int dummy_method(void *) { return 0; }
+typedef int (*dummy_fn)(void *);
+static dummy_fn g_dummy_vtbl[64];
+static struct { dummy_fn *vtbl; char pad[256]; } g_dummy_chan;
+
+#include <pthread.h>
+#include <time.h>
+#include <unistd.h>
+#include <vector>
+
+static int (*g_real_flush)(const struct camera3_device *);
+static pthread_mutex_t g_flush_lock = PTHREAD_MUTEX_INITIALIZER;
+
+__attribute__((unused)) static int safe_flush(const struct camera3_device *dev) {
+    if (!g_real_flush) return 0;
+    pthread_mutex_lock(&g_flush_lock);
+    if (!g_dummy_chan.vtbl) {
+        for (auto &f : g_dummy_vtbl) f = dummy_method;
+        g_dummy_chan.vtbl = g_dummy_vtbl;
+    }
+    std::vector<camera3_stream_t *> patched;
+    char *hw = static_cast<char *>(dev->priv);
+    void **sentinel = hw ? *reinterpret_cast<void ***>(hw + kStreamInfoListOff) : nullptr;
+    int guard = 0;
+    for (void **node = sentinel ? static_cast<void **>(sentinel[2]) : nullptr;
+         node && node != sentinel && guard < 32; node = static_cast<void **>(node[2]), guard++) {
+        camera3_stream_t *s = node[0] ? *static_cast<camera3_stream_t **>(node[0]) : nullptr;
+        if (s && !s->priv) {
+            s->priv = &g_dummy_chan;
+            patched.push_back(s);
+        }
+    }
+    __android_log_print(ANDROID_LOG_INFO, "max1_camshim", "flush: %zu stream(s) without channel",
+                        patched.size());
+    int ret = g_real_flush(dev);
+    for (auto *s : patched)
+        if (s->priv == &g_dummy_chan) s->priv = nullptr;
+    pthread_mutex_unlock(&g_flush_lock);
+    return ret;
+}
+
+/*
+ * After a flash still capture the daemon stops filling the in-flight preview
+ * buffers until a new request arrives. API1 (Camera2Client) stops the
+ * repeating request for takePicture() and then waits for the HAL to drain,
+ * so it times out after 5 s and errors the device. Track every output buffer
+ * handed to the HAL; when nothing has moved for kStallNs after a still (BLOB)
+ * request, return the stuck buffers to the framework with an error status
+ * (ERROR_BUFFER, the request itself and its JPEG stay valid). If the HAL
+ * returns them later, those late copies are dropped.
+ */
+struct PendingBuf {
+    uint32_t frame;
+    camera3_stream_t *stream;
+    buffer_handle_t *buffer;
+};
+static const camera3_callback_ops_t *g_cb;
+static camera3_callback_ops_t g_cb_wrap;
+static const camera3_device_t *g_dev;
+static pthread_mutex_t g_track_lock = PTHREAD_MUTEX_INITIALIZER;
+static std::vector<PendingBuf> g_pending, g_faked;
+static int64_t g_last_req, g_last_res, g_armed_at;
+static const int64_t kArmNs = 15000000000LL; /* a capture sequence never takes longer */
+static bool g_watch_run, g_armed;
+static int g_in_pcr;
+static pthread_t g_watch_thread;
+static const int64_t kStallNs = 600000000LL;
+
+static int64_t now_ns() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+static bool take(std::vector<PendingBuf> &v, uint32_t frame, const camera3_stream_buffer_t &b) {
+    for (auto it = v.begin(); it != v.end(); ++it)
+        if (it->frame == frame && it->stream == b.stream && it->buffer == b.buffer) {
+            v.erase(it);
+            return true;
+        }
+    return false;
+}
+
+static void wrap_result(const camera3_callback_ops_t *, const camera3_capture_result_t *r) {
+    std::vector<camera3_stream_buffer_t> keep;
+    pthread_mutex_lock(&g_track_lock);
+    g_last_res = now_ns();
+    for (uint32_t i = 0; i < r->num_output_buffers; i++) {
+        const camera3_stream_buffer_t &b = r->output_buffers[i];
+        if (take(g_faked, r->frame_number, b)) {
+            /* already returned as an error buffer: drop the late copy */
+            if (b.release_fence >= 0) close(b.release_fence);
+            continue;
+        }
+        take(g_pending, r->frame_number, b);
+        keep.push_back(b);
+    }
+    pthread_mutex_unlock(&g_track_lock);
+    if (keep.size() == r->num_output_buffers) {
+        g_cb->process_capture_result(g_cb, r);
+        return;
+    }
+    __android_log_print(ANDROID_LOG_INFO, "max1_camshim", "frame %u: dropped %zu late buffer(s)",
+                        r->frame_number, r->num_output_buffers - keep.size());
+    if (keep.empty() && !r->result && !r->input_buffer) return;
+    camera3_capture_result_t copy = *r;
+    copy.num_output_buffers = keep.size();
+    copy.output_buffers = keep.empty() ? nullptr : keep.data();
+    g_cb->process_capture_result(g_cb, &copy);
+}
+
+static void wrap_notify(const camera3_callback_ops_t *, const camera3_notify_msg_t *m) {
+    pthread_mutex_lock(&g_track_lock);
+    g_last_res = now_ns();
+    pthread_mutex_unlock(&g_track_lock);
+    g_cb->notify(g_cb, m);
+}
+
+static void fail_stuck_buffers(std::vector<PendingBuf> &stuck) {
+    for (auto &p : stuck) {
+        camera3_notify_msg_t msg = {};
+        msg.type = CAMERA3_MSG_ERROR;
+        msg.message.error.frame_number = p.frame;
+        msg.message.error.error_stream = p.stream;
+        msg.message.error.error_code = CAMERA3_MSG_ERROR_BUFFER;
+        g_cb->notify(g_cb, &msg);
+        camera3_stream_buffer_t b = {};
+        b.stream = p.stream;
+        b.buffer = p.buffer;
+        b.status = CAMERA3_BUFFER_STATUS_ERROR;
+        b.acquire_fence = -1;
+        b.release_fence = -1;
+        camera3_capture_result_t r = {};
+        r.frame_number = p.frame;
+        r.num_output_buffers = 1;
+        r.output_buffers = &b;
+        r.partial_result = 0;
+        g_cb->process_capture_result(g_cb, &r);
+    }
+}
+
+static void *watch_fn(void *) {
+    while (true) {
+        usleep(100000);
+        std::vector<PendingBuf> stuck;
+        pthread_mutex_lock(&g_track_lock);
+        if (!g_watch_run) { pthread_mutex_unlock(&g_track_lock); break; }
+        int64_t t = now_ns();
+        /* Only after a still (BLOB) request: preview start-up may also go
+         * >1 s without results while process_capture_request blocks. */
+        if (g_armed && t - g_armed_at > kArmNs) g_armed = false;
+        if (g_armed && g_in_pcr == 0 && !g_pending.empty() && g_dev &&
+            t - g_last_res > kStallNs && t - g_last_req > kStallNs) {
+            g_armed = false;
+            for (auto &p : g_pending)
+                if (p.stream->format != HAL_PIXEL_FORMAT_BLOB) stuck.push_back(p);
+            for (auto &p : stuck) {
+                camera3_stream_buffer_t b = {p.stream, p.buffer, 0, -1, -1};
+                take(g_pending, p.frame, b);
+                g_faked.push_back(p);
+            }
+            if (g_faked.size() > 64) g_faked.erase(g_faked.begin(), g_faked.end() - 64);
+        }
+        pthread_mutex_unlock(&g_track_lock);
+        if (!stuck.empty()) {
+            __android_log_print(ANDROID_LOG_WARN, "max1_camshim",
+                                "HAL stalled after still capture/precapture: returning %zu buffer(s) "
+                                "(frames %u-%u) with error", stuck.size(), stuck.front().frame,
+                                stuck.back().frame);
+            fail_stuck_buffers(stuck);
+        }
+    }
+    return nullptr;
+}
+
+/*
+ * preview + video + 21 MP JPEG together makes VIDIOC_STREAMON fail on the
+ * video channel (SOF freeze). When a video encoder stream is configured,
+ * hide the BLOB stream from the HAL and fail any buffer requested on it
+ * (video snapshot) with ERROR_BUFFER.
+ */
+static camera3_stream_t *g_hidden_blob;
+static int (*g_real_configure)(const struct camera3_device *, camera3_stream_configuration_t *);
+
+static int wrap_configure(const struct camera3_device *dev, camera3_stream_configuration_t *cfg) {
+    g_hidden_blob = nullptr;
+    camera3_stream_t *blob = nullptr;
+    bool video = false;
+    for (uint32_t i = 0; i < cfg->num_streams; i++) {
+        camera3_stream_t *st = cfg->streams[i];
+        if (st->stream_type == CAMERA3_STREAM_OUTPUT && st->format == HAL_PIXEL_FORMAT_BLOB)
+            blob = st;
+        if (st->usage & GRALLOC_USAGE_HW_VIDEO_ENCODER) video = true;
+    }
+    if (!blob || !video) return g_real_configure(dev, cfg);
+    std::vector<camera3_stream_t *> streams;
+    for (uint32_t i = 0; i < cfg->num_streams; i++)
+        if (cfg->streams[i] != blob) streams.push_back(cfg->streams[i]);
+    camera3_stream_configuration_t c = *cfg;
+    c.num_streams = streams.size();
+    c.streams = streams.data();
+    int ret = g_real_configure(dev, &c);
+    if (ret == 0) {
+        blob->max_buffers = 1;
+        blob->usage |= GRALLOC_USAGE_SW_WRITE_OFTEN;
+        blob->priv = nullptr;
+        g_hidden_blob = blob;
+        __android_log_print(ANDROID_LOG_INFO, "max1_camshim",
+                            "video config: JPEG stream %ux%u hidden from the HAL", blob->width,
+                            blob->height);
+    }
+    return ret;
+}
+
+static void fail_hidden(uint32_t frame, const camera3_stream_buffer_t &in, bool whole_request) {
+    camera3_notify_msg_t msg = {};
+    msg.type = CAMERA3_MSG_ERROR;
+    msg.message.error.frame_number = frame;
+    msg.message.error.error_stream = whole_request ? nullptr : in.stream;
+    msg.message.error.error_code = whole_request ? CAMERA3_MSG_ERROR_REQUEST : CAMERA3_MSG_ERROR_BUFFER;
+    g_cb->notify(g_cb, &msg);
+    camera3_stream_buffer_t b = in;
+    b.status = CAMERA3_BUFFER_STATUS_ERROR;
+    b.release_fence = in.acquire_fence; /* hand the unused acquire fence back */
+    b.acquire_fence = -1;
+    camera3_capture_result_t r = {};
+    r.frame_number = frame;
+    r.num_output_buffers = 1;
+    r.output_buffers = &b;
+    g_cb->process_capture_result(g_cb, &r);
+}
+
+static int (*g_real_initialize)(const struct camera3_device *, const camera3_callback_ops_t *);
+static int (*g_real_pcr)(const struct camera3_device *, camera3_capture_request_t *);
+static int (*g_real_close)(hw_device_t *);
+
+static int wrap_initialize(const struct camera3_device *dev, const camera3_callback_ops_t *cb) {
+    g_cb = cb;
+    g_cb_wrap = *cb;
+    g_cb_wrap.process_capture_result = wrap_result;
+    g_cb_wrap.notify = wrap_notify;
+    pthread_mutex_lock(&g_track_lock);
+    g_dev = dev;
+    g_pending.clear();
+    g_faked.clear();
+    g_last_req = g_last_res = now_ns();
+    g_armed = false;
+    g_in_pcr = 0;
+    if (!g_watch_run) {
+        g_watch_run = true;
+        pthread_create(&g_watch_thread, nullptr, watch_fn, nullptr);
+    }
+    pthread_mutex_unlock(&g_track_lock);
+    return g_real_initialize(dev, &g_cb_wrap);
+}
+
+static int track_pcr(const struct camera3_device *dev, camera3_capture_request_t *req);
+
+static int wrap_pcr(const struct camera3_device *dev, camera3_capture_request_t *req) {
+    camera3_stream_t *hidden = g_hidden_blob;
+    int idx = -1;
+    for (uint32_t i = 0; hidden && i < req->num_output_buffers; i++)
+        if (req->output_buffers[i].stream == hidden) idx = i;
+    if (idx < 0) return track_pcr(dev, req);
+    camera3_stream_buffer_t blob = req->output_buffers[idx];
+    std::vector<camera3_stream_buffer_t> rest;
+    for (uint32_t i = 0; i < req->num_output_buffers; i++)
+        if ((int)i != idx) rest.push_back(req->output_buffers[i]);
+    __android_log_print(ANDROID_LOG_WARN, "max1_camshim",
+                        "frame %u: JPEG requested during video, not supported", req->frame_number);
+    if (rest.empty()) {
+        fail_hidden(req->frame_number, blob, true);
+        return 0;
+    }
+    camera3_capture_request_t r = *req;
+    r.num_output_buffers = rest.size();
+    r.output_buffers = rest.data();
+    int ret = track_pcr(dev, &r);
+    if (ret == 0) fail_hidden(req->frame_number, blob, false);
+    return ret;
+}
+
+static int track_pcr(const struct camera3_device *dev, camera3_capture_request_t *req) {
+    pthread_mutex_lock(&g_track_lock);
+    g_last_req = now_ns();
+    for (uint32_t i = 0; i < req->num_output_buffers; i++) {
+        const camera3_stream_buffer_t &b = req->output_buffers[i];
+        g_pending.push_back({req->frame_number, b.stream, b.buffer});
+        if (b.stream && b.stream->format == HAL_PIXEL_FORMAT_BLOB) g_armed = true, g_armed_at = g_last_req;
+    }
+    if (req->settings) {
+        camera_metadata_ro_entry_t e;
+        if (find_camera_metadata_ro_entry(req->settings, ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER,
+                                          &e) == 0 && e.count &&
+            e.data.u8[0] == ANDROID_CONTROL_AE_PRECAPTURE_TRIGGER_START)
+            g_armed = true, g_armed_at = g_last_req;
+    }
+    g_in_pcr++;
+    pthread_mutex_unlock(&g_track_lock);
+    int ret = g_real_pcr(dev, req);
+    pthread_mutex_lock(&g_track_lock);
+    g_in_pcr--;
+    g_last_req = now_ns();
+    if (ret != 0)
+        for (uint32_t i = 0; i < req->num_output_buffers; i++)
+            take(g_pending, req->frame_number, req->output_buffers[i]);
+    pthread_mutex_unlock(&g_track_lock);
+    return ret;
+}
+
+static int wrap_close(hw_device_t *dev) {
+    bool join = false;
+    pthread_mutex_lock(&g_track_lock);
+    if (g_watch_run) { g_watch_run = false; join = true; }
+    g_dev = nullptr;
+    pthread_mutex_unlock(&g_track_lock);
+    if (join) pthread_join(g_watch_thread, nullptr);
+    return g_real_close(dev);
+}
+
 static camera3_device_ops_t g_ops;
 static bool g_ops_init;
 
@@ -105,18 +432,78 @@ static int fwd_open(const hw_module_t *, const char *id, hw_device_t **dev) {
         camera3_device_t *cam = reinterpret_cast<camera3_device_t *>(*dev);
         if (!g_ops_init) {
             g_ops = *cam->ops;
+            g_real_flush = cam->ops->flush;
+            g_real_initialize = cam->ops->initialize;
+            g_real_pcr = cam->ops->process_capture_request;
+            g_real_configure = cam->ops->configure_streams;
+            g_ops.configure_streams = wrap_configure;
+            /* Framework-initiated flush stays a no-op: the real one can wedge
+             * the daemon (STREAMOFF timeouts) when the session is already in
+             * error; only the stall watchdog below uses safe_flush. */
             g_ops.flush = noop_flush;
+            g_ops.initialize = wrap_initialize;
+            g_ops.process_capture_request = wrap_pcr;
             g_ops_init = true;
         }
         cam->ops = &g_ops;
+        g_real_close = cam->common.close;
+        cam->common.close = wrap_close;
     }
     return ret;
 }
 static hw_module_methods_t fwd_methods = {.open = fwd_open};
 
 static int fwd_get_number_of_cameras() { return real().get_number_of_cameras(); }
+/*
+ * The HAL reports 66 ms min frame duration for every JPEG size >= 4608x3456,
+ * so Camera2Client (API1) runs in "slowJpeg" mode: the JPEG stream is only
+ * added (stream reconfiguration) between the AE precapture sequence and the
+ * capture. The daemon then fires the main flash on the reconfiguration, not
+ * on the capture frame, and flash photos come out black. Advertise the BLOB
+ * streams at <= 33.3 ms so the JPEG stream is configured with preview.
+ * (persist.vendor.camera.max1.cap_jpeg=0 disables it.) Side effect: API1
+ * video mode then also configures the JPEG stream next to the video stream,
+ * which this HAL cannot stream; see the configure_streams wrapper.
+ */
+#include <system/camera_metadata.h>
+#include <cutils/properties.h>
+#define MAX_CAMS 4
+static camera_metadata_t *g_static[MAX_CAMS];
+static const int64_t kMaxBlobDuration = 33333333LL;
+
+static const camera_metadata_t *fix_static(int id, const camera_metadata_t *src) {
+    if (id < 0 || id >= MAX_CAMS || !src) return src;
+    if (g_static[id]) return g_static[id];
+    if (!property_get_bool("persist.vendor.camera.max1.cap_jpeg", true)) return src;
+    /* Only cameras with a flash: the front camera's capture breaks with the
+     * JPEG stream configured next to preview. */
+    camera_metadata_ro_entry_t f;
+    if (find_camera_metadata_ro_entry(src, ANDROID_FLASH_INFO_AVAILABLE, &f) != 0 || !f.count ||
+        f.data.u8[0] != ANDROID_FLASH_INFO_AVAILABLE_TRUE)
+        return src;
+    camera_metadata_t *m = clone_camera_metadata(src);
+    if (!m) return src;
+    camera_metadata_entry_t e;
+    if (find_camera_metadata_entry(m, ANDROID_SCALER_AVAILABLE_MIN_FRAME_DURATIONS, &e) == 0) {
+        int n = 0;
+        for (size_t i = 0; i + 3 < e.count; i += 4) {
+            if (e.data.i64[i] == HAL_PIXEL_FORMAT_BLOB && e.data.i64[i + 3] > kMaxBlobDuration) {
+                e.data.i64[i + 3] = kMaxBlobDuration; /* entry data points into m */
+                n++;
+            }
+        }
+        __android_log_print(ANDROID_LOG_INFO, "max1_camshim",
+                            "camera %d: capped %d BLOB min frame durations", id, n);
+    }
+    g_static[id] = m;
+    return m;
+}
+
 static int fwd_get_camera_info(int id, struct camera_info *info) {
-    return real().get_camera_info(id, info);
+    int ret = real().get_camera_info(id, info);
+    if (ret == 0 && info && info->device_version >= CAMERA_DEVICE_API_VERSION_3_0)
+        info->static_camera_characteristics = fix_static(id, info->static_camera_characteristics);
+    return ret;
 }
 static int fwd_set_callbacks(const camera_module_callbacks_t *cb) {
     return real().set_callbacks(cb);
