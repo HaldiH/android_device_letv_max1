@@ -105,6 +105,7 @@ typedef int (*dummy_fn)(void *);
 static dummy_fn g_dummy_vtbl[64];
 static struct { dummy_fn *vtbl; char pad[256]; } g_dummy_chan;
 
+#include <cutils/properties.h>
 #include <pthread.h>
 #include <time.h>
 #include <unistd.h>
@@ -160,11 +161,13 @@ static const camera3_callback_ops_t *g_cb;
 static camera3_callback_ops_t g_cb_wrap;
 static const camera3_device_t *g_dev;
 static pthread_mutex_t g_track_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_faked_cond = PTHREAD_COND_INITIALIZER;
 static std::vector<PendingBuf> g_pending, g_faked;
 static int64_t g_last_req, g_last_res, g_armed_at;
 static const int64_t kArmNs = 15000000000LL; /* a capture sequence never takes longer */
 static bool g_watch_run, g_armed;
 static int g_in_pcr;
+static bool g_wd_always = true;
 static pthread_t g_watch_thread;
 static const int64_t kStallNs = 600000000LL;
 
@@ -192,6 +195,7 @@ static void wrap_result(const camera3_callback_ops_t *, const camera3_capture_re
         if (take(g_faked, r->frame_number, b)) {
             /* already returned as an error buffer: drop the late copy */
             if (b.release_fence >= 0) close(b.release_fence);
+            pthread_cond_broadcast(&g_faked_cond);
             continue;
         }
         take(g_pending, r->frame_number, b);
@@ -250,8 +254,13 @@ static void *watch_fn(void *) {
         int64_t t = now_ns();
         /* Only after a still (BLOB) request: preview start-up may also go
          * >1 s without results while process_capture_request blocks. */
+        /* Armed after a still/precapture request, or always unless
+         * persist.vendor.camera.max1.wd_always=0: the daemon also keeps
+         * preview buffers when the repeating request stops (stopPreview
+         * after a flash shot). Startup is safe: the framework then sits in
+         * process_capture_request (g_in_pcr > 0) while the HAL fills. */
         if (g_armed && t - g_armed_at > kArmNs) g_armed = false;
-        if (g_armed && g_in_pcr == 0 && !g_pending.empty() && g_dev &&
+        if ((g_armed || g_wd_always) && g_in_pcr == 0 && !g_pending.empty() && g_dev &&
             t - g_last_res > kStallNs && t - g_last_req > kStallNs) {
             g_armed = false;
             for (auto &p : g_pending)
@@ -266,7 +275,7 @@ static void *watch_fn(void *) {
         pthread_mutex_unlock(&g_track_lock);
         if (!stuck.empty()) {
             __android_log_print(ANDROID_LOG_WARN, "max1_camshim",
-                                "HAL stalled after still capture/precapture: returning %zu buffer(s) "
+                                "HAL stalled (no requests/results): returning %zu buffer(s) "
                                 "(frames %u-%u) with error", stuck.size(), stuck.front().frame,
                                 stuck.back().frame);
             fail_stuck_buffers(stuck);
@@ -348,6 +357,7 @@ static int wrap_initialize(const struct camera3_device *dev, const camera3_callb
     g_last_req = g_last_res = now_ns();
     g_armed = false;
     g_in_pcr = 0;
+    g_wd_always = property_get_bool("persist.vendor.camera.max1.wd_always", true);
     if (!g_watch_run) {
         g_watch_run = true;
         pthread_create(&g_watch_thread, nullptr, watch_fn, nullptr);
@@ -382,8 +392,34 @@ static int wrap_pcr(const struct camera3_device *dev, camera3_capture_request_t 
     return ret;
 }
 
+static bool faked_in_use(const camera3_capture_request_t *req) {
+    for (uint32_t i = 0; i < req->num_output_buffers; i++)
+        for (auto &p : g_faked)
+            if (p.buffer == req->output_buffers[i].buffer) return true;
+    return false;
+}
+
 static int track_pcr(const struct camera3_device *dev, camera3_capture_request_t *req) {
     pthread_mutex_lock(&g_track_lock);
+    /* A buffer we returned with an error may still be held by the HAL; the
+     * framework can reuse it right away (preview restart). Wait for the HAL's
+     * late copy before handing it back, else the request fails. */
+    if (faked_in_use(req)) {
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_sec += 1;
+        while (faked_in_use(req))
+            if (pthread_cond_timedwait(&g_faked_cond, &g_track_lock, &ts) != 0) break;
+        if (faked_in_use(req)) {
+            __android_log_print(ANDROID_LOG_WARN, "max1_camshim",
+                                "frame %u: reused buffer still held by HAL after 1 s",
+                                req->frame_number);
+            /* the HAL will never return it: forget it, the request may fail */
+            for (uint32_t i = 0; i < req->num_output_buffers; i++)
+                for (auto it = g_faked.begin(); it != g_faked.end();)
+                    it = it->buffer == req->output_buffers[i].buffer ? g_faked.erase(it) : it + 1;
+        }
+    }
     g_last_req = now_ns();
     for (uint32_t i = 0; i < req->num_output_buffers; i++) {
         const camera3_stream_buffer_t &b = req->output_buffers[i];
