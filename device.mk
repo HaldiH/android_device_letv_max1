@@ -15,14 +15,14 @@
 # limitations under the License.
 #
 
-$(call inherit-product, vendor/oneplus/oneplus2/oneplus2-vendor.mk)
+$(call inherit-product, vendor/letv/max1/max1-vendor.mk)
 
 # Overlays
 DEVICE_PACKAGE_OVERLAYS += $(LOCAL_PATH)/overlay
 
 # Soong namespaces
 PRODUCT_SOONG_NAMESPACES += \
-    device/oneplus/oneplus2 \
+    device/letv/max1 \
     hardware/oneplus \
     hardware/qcom-caf/bt/libbt-vendor
 
@@ -62,14 +62,10 @@ TARGET_SCREEN_HEIGHT := 1920
 TARGET_SCREEN_WIDTH := 1080
 TARGET_BOOTANIMATION_HALF_RES := true
 
-# Control groups and task profiles
-PRODUCT_COPY_FILES += \
-    system/core/libprocessgroup/profiles/cgroups_28.json:$(TARGET_COPY_OUT_VENDOR)/etc/cgroups.json \
-    system/core/libprocessgroup/profiles/task_profiles_28.json:$(TARGET_COPY_OUT_VENDOR)/etc/task_profiles.json
 
 # Device uses high-density artwork where available
 PRODUCT_AAPT_CONFIG := normal
-PRODUCT_AAPT_PREF_CONFIG := xxhdpi
+PRODUCT_AAPT_PREF_CONFIG := xxxhdpi
 
 # Haters gonna hate..
 PRODUCT_CHARACTERISTICS := nosdcard
@@ -128,7 +124,7 @@ PRODUCT_PACKAGES += \
     android.hardware.camera.provider@2.4-service \
 
 PRODUCT_PACKAGES += \
-    camera.msm8994 \
+    libqomx_core \
     libshim_atomic \
     sensors.hal.tof
 
@@ -164,7 +160,7 @@ PRODUCT_PACKAGES += \
 
 # Fingerprint sensor
 PRODUCT_PACKAGES += \
-    android.hardware.biometrics.fingerprint@2.0-service.oneplus2
+    android.hardware.biometrics.fingerprint@2.0-service.max1
 
 # Gatekeeper
 PRODUCT_PACKAGES += \
@@ -287,7 +283,7 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     fstab.qcom \
     fstab.qcom.ramdisk \
-    init.oneplus2.power.sh \
+    init.max1.power.sh \
     init.program_bdaddr.sh \
     init.qcom.bt.sh \
     init.qcom.power.rc \
@@ -300,7 +296,6 @@ PRODUCT_PACKAGES += \
 
 # Recovery
 PRODUCT_PACKAGES += \
-    librecovery_updater_oneplus2
 
 # RFS symlinks
 PRODUCT_PACKAGES += \
@@ -317,6 +312,7 @@ PRODUCT_PACKAGES += \
 
 # RIL
 PRODUCT_PACKAGES += \
+    android.hardware.radio@1.4-service.legacy \
     libaudioclient_shim.msm8994 \
     librmnetctl \
     libxml2 \
@@ -324,11 +320,11 @@ PRODUCT_PACKAGES += \
 
 # Pull libnetutils/libpower/libhwbinder/libhidl into the vendor namespace for
 # legacy netmgrd / imsdatadaemon / mm-pp-daemon / sensors blobs, and provide a
-# minimal vendor libandroid.so (libandroid_oneplus2_shim + symlink) so
+# minimal vendor libandroid.so (libandroid_max1_shim + symlink) so
 # mm-qcamera-daemon / libmm-als can load.
 PRODUCT_PACKAGES += \
-    liboneplus2_vendor_compat \
-    libandroid_oneplus2_shim \
+    libmax1_vendor_compat \
+    libandroid_max1_shim \
     vendor_libandroid_symlink32 \
     vendor_libandroid_symlink64
 
@@ -366,9 +362,18 @@ PRODUCT_PACKAGES += \
 
 # Touch
 PRODUCT_PACKAGES += \
-    vendor.lineage.touch-service.oneplus2
+    vendor.lineage.touch-service.max1
 
 # Tri-state-key
+
+# Mute switch
+PRODUCT_PACKAGES += \
+    Max1KeyHandler
+
+PRODUCT_PACKAGES += \
+    libshim_camera \
+    libshim3a \
+    libcamera_clien6
 PRODUCT_PACKAGES += \
     KeyHandler
 
@@ -396,8 +401,7 @@ PRODUCT_PACKAGES += \
     hostapd \
     libwpa_client \
     wpa_supplicant \
-    wpa_supplicant.conf \
-    wifi-hal.sh
+    wpa_supplicant.conf
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/wifi/p2p_supplicant_overlay.conf:$(TARGET_COPY_OUT_VENDOR)/etc/wifi/p2p_supplicant_overlay.conf \
@@ -417,3 +421,23 @@ PRODUCT_PACKAGES += \
 ## For details of the root cause and the cts vts tests comparison between
 ## the preloading and non-preloading builds, please check the above issue.
 PRODUCT_PROPERTY_OVERRIDES += ro.zygote.disable_gl_preload=1
+
+# ART: 3.10 has no userfaultfd/MREMAP_DONTUNMAP, keep the CC collector (avoid boot image rejection)
+PRODUCT_ENABLE_UFFD_GC := false
+
+# Recovery: 3.10-compatible mke2fs profile (no metadata_csum_seed/orphan_file)
+PRODUCT_PACKAGES += \
+    mke2fs.conf.max1_recovery
+
+# GPS: PSDS (XTRA) servers
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/gps/etc/gps_debug.conf:$(TARGET_COPY_OUT_VENDOR)/etc/gps_debug.conf
+
+# NFC
+PRODUCT_PACKAGES += \
+    android.hardware.nfc@1.2-service
+
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.nfc.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.xml \
+    frameworks/native/data/etc/android.hardware.nfc.hce.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.hce.xml \
+    $(LOCAL_PATH)/nfc/libnfc-nxp.conf:$(TARGET_COPY_OUT_VENDOR)/etc/libnfc-nxp.conf

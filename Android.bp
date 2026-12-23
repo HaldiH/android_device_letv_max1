@@ -121,3 +121,10 @@ install_symlink {
     installed_location: "rfs/msm/mpss/shared",
     symlink_target: "/persist/rfs/shared",
 }
+
+prebuilt_etc {
+    name: "mke2fs.conf.max1_recovery",
+    src: "mke2fs.conf",
+    filename: "mke2fs.conf",
+    recovery: true,
+}

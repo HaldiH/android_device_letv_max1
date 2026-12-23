@@ -9,6 +9,7 @@ from extract_utils.fixups_blob import (
     blob_fixups_user_type,
 )
 from extract_utils.fixups_lib import (
+    lib_fixup_remove,
     lib_fixups,
     lib_fixups_user_type,
 )
@@ -18,7 +19,8 @@ from extract_utils.main import (
 )
 
 namespace_imports = [
-    'device/oneplus/oneplus2',
+    'device/letv/max1',
+    'vendor/qcom/opensource/dataservices',
 ]
 
 lib_fixups: lib_fixups_user_type = {
@@ -51,14 +53,14 @@ blob_fixups: blob_fixups_user_type = {
 }  # fmt: skip
 
 module = ExtractUtilsModule(
-    'oneplus2',
-    'oneplus',
+    'max1',
+    'letv',
     blob_fixups=blob_fixups,
     lib_fixups=lib_fixups,
     namespace_imports=namespace_imports,
 )
 
-module.add_proprietary_file('proprietary-files.txt')
+# proprietary-files.txt is added by default by ExtractUtilsModule
 
 if __name__ == '__main__':
     utils = ExtractUtils.device(module)

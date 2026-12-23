@@ -1,0 +1,13 @@
+diff --git a/qcom/sepolicy.mk b/qcom/sepolicy.mk
+index 0dcb833..e3cedc1 100644
+--- a/qcom/sepolicy.mk
++++ b/qcom/sepolicy.mk
+@@ -22,7 +22,7 @@ BOARD_VENDOR_SEPOLICY_DIRS += \
+     device/lineage/sepolicy/qcom/vendor
+ endif
+ 
+-ifeq (,$(filter device/qcom/sepolicy-legacy-um/legacy/vendor/common device/qcom/sepolicy_vndr/legacy-um/legacy/vendor/common, $(BOARD_VENDOR_SEPOLICY_DIRS)))
++ifeq (,$(filter device/qcom/sepolicy-legacy/common device/qcom/sepolicy-legacy-um/legacy/vendor/common device/qcom/sepolicy_vndr/legacy-um/legacy/vendor/common, $(BOARD_VENDOR_SEPOLICY_DIRS)))
+ BOARD_SEPOLICY_M4DEFS += \
+     custom_ab_block_device=vendor_custom_ab_block_device \
+     display_vendor_data_file=vendor_display_vendor_data_file \

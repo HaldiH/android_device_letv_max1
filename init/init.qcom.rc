@@ -29,6 +29,12 @@ import /vendor/etc/init/hw/init.qcom.power.rc
 import /vendor/etc/init/hw/init.qcom.usb.rc
 
 on early-init
+    # No metadata partition on max1: Android 16 aconfig flag storage lives in
+    # /metadata/aconfig and is (re)built from /system at every boot -> tmpfs.
+    # Must run before aconfigd.rc's early-init (vendor hw rc is parsed first).
+    mount tmpfs tmpfs /metadata nosuid nodev noexec mode=0771,uid=0,gid=0
+    restorecon /metadata
+
     # Setup zram options
     write /sys/block/zram0/comp_algorithm lz4
 
@@ -60,17 +66,25 @@ on init
     write /dev/cpuctl/smsg/cpu.shares 52
     write /dev/cpuctl/smsg/cpu.upmigrate_discourage 1
 
-    # Add for fpc fingerprints permission
-    chmod 0664 /sys/bus/spi/devices/spi12.0/irq
-    chown system system /sys/bus/spi/devices/spi12.0/irq
-    chmod 0660 /sys/bus/spi/devices/spi12.0/report_home
-    chown system system /sys/bus/spi/devices/spi12.0/report_home
-    chmod 0660 /sys/devices/soc/soc:fpc_fpc1020/update_info
-    chown system system /sys/devices/soc/soc:fpc_fpc1020/update_info
-    chmod 0660 /sys/bus/spi/devices/spi12.0/screen_state
-    chown system system /sys/bus/spi/devices/spi12.0/screen_state
-    chmod 0660 /sys/bus/spi/devices/spi12.0/clk_enable
-    chown system system /sys/bus/spi/devices/spi12.0/clk_enable
+    # max1: LeEco fpc1020 TEE driver on spi10.0 (EUI fingerprint HAL ABI)
+    chown system system /sys/bus/spi/devices/spi10.0/irq
+    chmod 0660 /sys/bus/spi/devices/spi10.0/irq
+    chown system system /sys/bus/spi/devices/spi10.0/clk_enable
+    chmod 0660 /sys/bus/spi/devices/spi10.0/clk_enable
+    chown system system /sys/bus/spi/devices/spi10.0/spi_prepare
+    chmod 0660 /sys/bus/spi/devices/spi10.0/spi_prepare
+    chown system system /sys/bus/spi/devices/spi10.0/wakeup_enable
+    chmod 0660 /sys/bus/spi/devices/spi10.0/wakeup_enable
+    chown system system /sys/bus/spi/devices/spi10.0/hw_reset
+    chmod 0660 /sys/bus/spi/devices/spi10.0/hw_reset
+    chown system system /sys/bus/spi/devices/spi10.0/pinctl_set
+    chmod 0660 /sys/bus/spi/devices/spi10.0/pinctl_set
+    chown system system /sys/bus/spi/devices/spi10.0/fabric_vote
+    chmod 0660 /sys/bus/spi/devices/spi10.0/fabric_vote
+    chown system system /sys/bus/spi/devices/spi10.0/bus_lock
+    chmod 0660 /sys/bus/spi/devices/spi10.0/bus_lock
+    chown system system /sys/bus/spi/devices/spi10.0/spi_owner
+    chmod 0660 /sys/bus/spi/devices/spi10.0/spi_owner
 
     # Laser AF
     chown system system /dev/stmvl6180_ranging
@@ -99,11 +113,6 @@ on init
     chmod 0660 /sys/class/kgsl/kgsl-3d0/dispatch/inflight
     chown root system /sys/class/kgsl/kgsl-3d0/dispatch/inflight_low_latency
     chmod 0660 /sys/class/kgsl/kgsl-3d0/dispatch/inflight_low_latency
-
-    # Enable cgroup_freezer
-    mkdir /sys/fs/cgroup/freezer 0750 root system
-    mount cgroup none /sys/fs/cgroup/freezer  freezer
-    chmod 777 /sys/fs/cgroup/freezer
 
     # Access permission for secure touch
     chmod 0660 /sys/devices/soc.0/f9924000.i2c/i2c-2/2-0020/input/input0/secure_touch_enable
@@ -259,11 +268,7 @@ on boot
     # Wifi firmware reload path
     chown wifi wifi /sys/module/wlan/parameters/fwpath
 
-    # Restart Wifi HAL to load proper libwifi-hal.so
     mkdir /dev/socket/wifihal 0775 wifi wifi
-    exec u:r:su:s0 root root -- /system/bin/sh /system/vendor/bin/wifi-hal.sh
-    stop vendor.wifi_hal_legacy
-    start vendor.wifi_hal_legacy
 
 # msm specific files that need to be created on /data
 on post-fs-data
@@ -277,6 +282,7 @@ on post-fs-data
     mkdir /data/fpc_images/verify 0770 system system
     mkdir /data/fpc_images/enroll 0770 system system
     mkdir /data/fpc 0770 system system
+    mkdir /data/fpcd 0770 system system
 
     # Create directory for TZ Apps
     mkdir /data/misc/qsee 0770 system system
@@ -291,6 +297,7 @@ on post-fs-data
     mkdir /data/misc/bluetooth 0770 bluetooth bluetooth
 
     # Create the directories used by the Wireless subsystem
+    mkdir /data/vendor/nfc 0770 nfc nfc
     mkdir /data/vendor/wifi 0770 wifi wifi
     mkdir /data/vendor/wifi/wpa 0770 wifi wifi
     mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
@@ -720,3 +727,8 @@ service program_bdaddr /vendor/bin/init.program_bdaddr.sh
 
 on property:apexd.status=ready
     mount none /system/etc/swcodec/ld.config.txt /apex/com.android.media.swcodec/etc/ld.config.txt bind
+
+# max1: if the camera provider (EUI HAL) dies, the mm-qcamera-daemon keeps a
+# stale session and no camera is enumerated anymore: restart it too.
+on property:init.svc.vendor.camera-provider-2-4=restarting
+    restart qcamerasvr

@@ -4,9 +4,9 @@
 //
 
 cc_library_static {
-    name: "libinit_oneplus2",
+    name: "libinit_max1",
     recovery_available: true,
-    srcs: ["init_oneplus2.cpp"],
+    srcs: ["init_max1.cpp"],
     include_dirs: [
         "system/libbase/include",
         "system/core/init"
@@ -56,8 +56,8 @@ prebuilt_etc {
  }
  
  sh_binary {
-     name: "init.oneplus2.power.sh",
-     src: "init.oneplus2.power.sh",
+     name: "init.max1.power.sh",
+     src: "init.max1.power.sh",
      soc_specific: true,
  }
  

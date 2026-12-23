@@ -1,0 +1,176 @@
+diff --git a/radio/1.4/legacy/Radio.cpp b/radio/1.4/legacy/Radio.cpp
+index 4af7e35..5a76694 100644
+--- a/radio/1.4/legacy/Radio.cpp
++++ b/radio/1.4/legacy/Radio.cpp
+@@ -640,10 +640,20 @@ Return<void> Radio::startNetworkScan(int32_t serial, const V1_1::NetworkScanRequ
+ }
+ 
+ Return<void> Radio::stopNetworkScan(int32_t serial) {
+-    MAYBE_WRAP_V1_1_CALL(stopNetworkScan, serial);
++    if (getRealRadio_V1_2() != nullptr) {
++        MAYBE_WRAP_V1_1_CALL(stopNetworkScan, serial);
++    }
+ 
+-    // TODO implement
+-    return Void();
++    // max1: legacy network scan: forget the result, the modem finishes on its own
++    {
++        std::lock_guard<std::mutex> lock(mRadioResponse->mScanLock);
++        mRadioResponse->mScanWanted = false;
++    }
++    V1_0::RadioResponseInfo info = {};
++    info.type = V1_0::RadioResponseType::SOLICITED;
++    info.serial = serial;
++    info.error = V1_0::RadioError::NONE;
++    return mRadioResponse->mRealRadioResponse->stopNetworkScanResponse(info);
+ }
+ 
+ Return<void> Radio::startKeepalive(int32_t serial, const V1_1::KeepaliveRequest& keepalive) {
+@@ -828,13 +838,26 @@ Return<void> Radio::startNetworkScan_1_4(int32_t serial, const V1_2::NetworkScan
+     MAYBE_WRAP_V1_4_CALL(startNetworkScan_1_4, serial, request);
+     MAYBE_WRAP_V1_2_CALL(startNetworkScan_1_2, serial, request);
+ 
+-    V1_1::NetworkScanRequest legacyRequest = {};
+-    legacyRequest.type = request.type;
+-    legacyRequest.interval = request.interval;
+-    legacyRequest.specifiers = request.specifiers;
+-
+-    MAYBE_WRAP_V1_1_CALL(startNetworkScan, serial, legacyRequest);
+-    // TODO implement
++    // max1: legacy network scan. The RIL has no usable startNetworkScan, use the old full search.
++    V1_0::RadioResponseInfo info = {};
++    info.type = V1_0::RadioResponseType::SOLICITED;
++    info.serial = serial;
++    info.error = V1_0::RadioError::NONE;
++    bool start;
++    {
++        std::lock_guard<std::mutex> lock(mRadioResponse->mScanLock);
++        start = !mRadioResponse->mScanRunning;
++        mRadioResponse->mScanRunning = true;
++        mRadioResponse->mScanWanted = true;
++        mRadioResponse->mScanIndication = mRadioIndication->mRealRadioIndication;
++        if (start) mRadioResponse->mScanSerial = serial;
++    }
++    LOG(INFO) << "network scan: " << (start ? "getAvailableNetworks" : "joining the running one");
++    // Android only listens for results once the start is acknowledged
++    mRadioResponse->mRealRadioResponse->startNetworkScanResponse_1_4(info);
++    if (start) {
++        WRAP_V1_0_CALL(getAvailableNetworks, serial);
++    }
+     return Void();
+ }
+ 
+diff --git a/radio/1.4/legacy/RadioResponse.cpp b/radio/1.4/legacy/RadioResponse.cpp
+index 3190c9d..3382e17 100644
+--- a/radio/1.4/legacy/RadioResponse.cpp
++++ b/radio/1.4/legacy/RadioResponse.cpp
+@@ -6,7 +6,10 @@
+ 
+ #include "RadioResponse.h"
+ #include "Helpers.h"
+-#include<string>
++#include <android-base/logging.h>
++
++#include <string>
++#include <vector>
+ 
+ namespace android::hardware::radio::implementation {
+ 
+@@ -282,7 +285,54 @@ Return<void> RadioResponse::setNetworkSelectionModeManualResponse(
+ 
+ Return<void> RadioResponse::getAvailableNetworksResponse(
+         const V1_0::RadioResponseInfo& info, const hidl_vec<V1_0::OperatorInfo>& networkInfos) {
+-    return mRealRadioResponse->getAvailableNetworksResponse(info, networkInfos);
++    // max1: legacy network scan
++    sp<V1_4::IRadioIndication> indication;
++    {
++        std::lock_guard<std::mutex> lock(mScanLock);
++        if (!mScanRunning || info.serial != mScanSerial) {
++            return mRealRadioResponse->getAvailableNetworksResponse(info, networkInfos);
++        }
++        mScanRunning = false;
++        if (mScanWanted) indication = mScanIndication;
++        mScanWanted = false;
++    }
++    LOG(INFO) << "network scan: " << networkInfos.size() << " networks, error "
++              << static_cast<int>(info.error) << (indication == nullptr ? ", not wanted" : "");
++    if (indication == nullptr) return Void();
++
++    std::vector<V1_4::CellInfo> cells;
++    for (const auto& op : networkInfos) {
++        // MCC (3 digits) + MNC (2 or 3), some RILs append "+<radio technology>"
++        std::string numeric = op.operatorNumeric;
++        numeric = numeric.substr(0, numeric.find('+'));
++        LOG(INFO) << "network scan: " << std::string(op.operatorNumeric) << " status "
++                  << static_cast<int>(op.status);
++        if (numeric.size() < 5 || numeric.size() > 6) continue;
++        // The old API gives neither the cell nor its signal: all unknown
++        V1_2::CellInfoWcdma w = {};
++        w.cellIdentityWcdma.base.mcc = numeric.substr(0, 3);
++        w.cellIdentityWcdma.base.mnc = numeric.substr(3);
++        w.cellIdentityWcdma.base.lac = INT32_MAX;
++        w.cellIdentityWcdma.base.cid = INT32_MAX;
++        w.cellIdentityWcdma.base.psc = INT32_MAX;
++        w.cellIdentityWcdma.base.uarfcn = INT32_MAX;
++        w.cellIdentityWcdma.operatorNames.alphaLong = op.alphaLong;
++        w.cellIdentityWcdma.operatorNames.alphaShort = op.alphaShort;
++        w.signalStrengthWcdma.base.signalStrength = 99;
++        w.signalStrengthWcdma.base.bitErrorRate = 99;
++        w.signalStrengthWcdma.rscp = 255;
++        w.signalStrengthWcdma.ecno = 255;
++        V1_4::CellInfo cell = {};
++        cell.isRegistered = op.status == V1_0::OperatorStatus::CURRENT;
++        cell.connectionStatus = V1_2::CellConnectionStatus::NONE;
++        cell.info.wcdma(w);
++        cells.push_back(cell);
++    }
++    V1_4::NetworkScanResult result = {};
++    result.status = V1_1::ScanStatus::COMPLETE;
++    result.error = info.error;
++    result.networkInfos = cells;
++    return indication->networkScanResult_1_4(V1_0::RadioIndicationType::UNSOLICITED, result);
+ }
+ 
+ Return<void> RadioResponse::startDtmfResponse(const V1_0::RadioResponseInfo& info) {
+diff --git a/radio/1.4/legacy/RadioResponse.h b/radio/1.4/legacy/RadioResponse.h
+index aecd38d..2beeff3 100644
+--- a/radio/1.4/legacy/RadioResponse.h
++++ b/radio/1.4/legacy/RadioResponse.h
+@@ -6,10 +6,13 @@
+ 
+ #pragma once
+ 
++#include <android/hardware/radio/1.4/IRadioIndication.h>
+ #include <android/hardware/radio/1.4/IRadioResponse.h>
+ #include <hidl/MQDescriptor.h>
+ #include <hidl/Status.h>
+ 
++#include <mutex>
++
+ namespace android::hardware::radio::implementation {
+ 
+ using ::android::sp;
+@@ -24,6 +27,13 @@ struct RadioResponse : public V1_4::IRadioResponse {
+     sp<V1_4::IRadioResponse> mRealRadioResponse;
+     V1_0::RadioTechnology mRat = V1_0::RadioTechnology::UNKNOWN;
+     bool mDataRoaming = false;
++    // max1: legacy network scan. The modem cannot abort getAvailableNetworks, so a scan started
++    // while the previous one still runs takes over its result.
++    std::mutex mScanLock;
++    bool mScanRunning = false;
++    bool mScanWanted = false;
++    int32_t mScanSerial = -1;
++    sp<V1_4::IRadioIndication> mScanIndication;
+     // Methods from ::android::hardware::radio::V1_0::IRadioResponse follow.
+     Return<void> getIccCardStatusResponse(const V1_0::RadioResponseInfo& info,
+                                           const V1_0::CardStatus& cardStatus) override;
+diff --git a/radio/1.4/legacy/android.hardware.radio@1.4-service.legacy.rc b/radio/1.4/legacy/android.hardware.radio@1.4-service.legacy.rc
+index c3b2060..8489cda 100644
+--- a/radio/1.4/legacy/android.hardware.radio@1.4-service.legacy.rc
++++ b/radio/1.4/legacy/android.hardware.radio@1.4-service.legacy.rc
+@@ -7,3 +7,5 @@ service vendor.radio-1-4-legacy /vendor/bin/hw/android.hardware.radio@1.4-servic
+     class hal
+     user system
+     group system
++    onrestart restart vendor.ril-daemon
++    onrestart restart ril-daemon2

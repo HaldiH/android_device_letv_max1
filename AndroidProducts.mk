@@ -14,9 +14,9 @@
 # limitations under the License.
 
 PRODUCT_MAKEFILES := \
-    $(LOCAL_DIR)/lineage_oneplus2.mk
+    $(LOCAL_DIR)/lineage_max1.mk
 
 COMMON_LUNCH_CHOICES := \
-    lineage_oneplus2-user \
-    lineage_oneplus2-userdebug \
-    lineage_oneplus2-eng
+    lineage_max1-user \
+    lineage_max1-userdebug \
+    lineage_max1-eng

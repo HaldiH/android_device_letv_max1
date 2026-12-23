@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <remote name="mukul" fetch="https://github.com/mukul2259/" />
+  <!-- OnePlus 2 reference (donor for the max1 port) -->
+  <project name="LineageOS/android_hardware_oneplus" path="hardware/oneplus" remote="github" revision="lineage-23.2" clone-depth="1" />
+  <!-- msm8994 support dropped upstream: mukul2259 forks -->
+  <project name="device_qcom_sepolicy" path="device/qcom/sepolicy-legacy" remote="mukul" revision="lineage-19.1-legacy" clone-depth="1" />
+  <project name="hardware_qcom_audio" path="hardware/qcom-caf/msm8994/audio" remote="mukul" revision="lineage-23.2-caf-msm8994" clone-depth="1" />
+  <project name="hardware_qcom_display" path="hardware/qcom-caf/msm8994/display" remote="mukul" revision="lineage-23.2-caf-msm8994" clone-depth="1" />
+  <project name="hardware_qcom_media" path="hardware/qcom-caf/msm8994/media" remote="mukul" revision="lineage-23.2-caf-msm8994" clone-depth="1" />
+  <project name="LineageOS/android_hardware_sony_timekeep" path="hardware/sony/timekeep" remote="github" revision="lineage-23.2" clone-depth="1" />
+</manifest>

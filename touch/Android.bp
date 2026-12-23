@@ -4,10 +4,10 @@
 //
 
 rust_binary {
-    name: "vendor.lineage.touch-service.oneplus2",
+    name: "vendor.lineage.touch-service.max1",
     relative_install_path: "hw",
-    init_rc: ["vendor.lineage.touch-service.oneplus2.rc"],
-    vintf_fragments: ["vendor.lineage.touch-service.oneplus2.xml"],
+    init_rc: ["vendor.lineage.touch-service.max1.rc"],
+    vintf_fragments: ["vendor.lineage.touch-service.max1.xml"],
     vendor: true,
     rustlibs: [
         "libbinder_rs",

@@ -1,0 +1,13 @@
+diff --git a/Android.bp b/Android.bp
+index 94e28f4..8ca5aee 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -2,6 +2,8 @@ cc_defaults {
+     name: "display_defaults",
+     vendor: true,
+     cflags: [
++        "-DMDSS_TARGET",
++        "-DVENUS_COLOR_FORMAT",
+         "-Wno-missing-field-initializers",
+         "-Wno-unused-parameter",
+     ],

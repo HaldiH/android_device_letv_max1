@@ -28,6 +28,7 @@
 # the DIAG device node is not world writable/readable.
 /dev/diag                 0660   system     oem_2950
 
+/dev/pn547               0660   nfc        nfc
 /dev/genlock              0666   system     system
 /dev/kgsl                 0666   system     system
 /dev/kgsl-3d0             0666   system     system

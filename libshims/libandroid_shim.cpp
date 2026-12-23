@@ -79,7 +79,7 @@ int ASensorManager_destroyEventQueue(ASensorManager *m,
 }
 int ASensor_getMinDelay(ASensor *s) { (void)s; return 0; }
 const char *ASensor_getName(ASensor *s) { (void)s; return "dummy"; }
-const char *ASensor_getVendor(ASensor *s) { (void)s; return "oneplus2"; }
+const char *ASensor_getVendor(ASensor *s) { (void)s; return "max1"; }
 int ASensorEventQueue_enableSensor(ASensorEventQueue *q, ASensor *s) {
     (void)q; (void)s; return 0;
 }

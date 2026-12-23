@@ -18,7 +18,7 @@
 /sys/bus/platform/devices/29.qcom,proximity(/.*)?                       u:object_r:sysfs_laser:s0
 
 # Core_ctl
-/(vendor|system/vendor)/bin/init\.oneplus2\.power\.sh                   u:object_r:init-power-sh_exec:s0
+/(vendor|system/vendor)/bin/init\.max1\.power\.sh                   u:object_r:init-power-sh_exec:s0
 /sys/devices/soc\.0/qcom,cpubw\.[0-9]+/devfreq/qcom,cpubw\.[0-9]+(/.*)? u:object_r:sysfs_devices_system_cpu:s0
 /sys/devices/soc\.0/qcom,mincpubw\.[0-9]+/devfreq/qcom,mincpubw\.[0-9]+(/.*)?        u:object_r:sysfs_devices_system_cpu:s0
 /sys/devices/virtual/net/rmnet_ipa0/queues/rx-0/rps_cpus                u:object_r:sysfs_devices_system_cpu:s0
@@ -97,9 +97,10 @@
 
 # Fingerprint
 /sys/devices/soc\.0/f9968000\.spi/spi_master/spi12/spi12\.0(/.*)?       u:object_r:sysfs_fingerprint:s0
+/data/fpcd(/.*)?                                                        u:object_r:fingerprintd_data_file:s0
 /data/fpc(/.*)?                                                         u:object_r:fingerprintd_data_file:s0
 /data/fpc_images(/.*)?                                                  u:object_r:fingerprintd_data_file:s0
-/(vendor|system/vendor)/bin/hw/android\.hardware\.biometrics\.fingerprint@2\.0-service.oneplus2 u:object_r:hal_fingerprint_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.biometrics\.fingerprint@2\.0-service.max1 u:object_r:hal_fingerprint_default_exec:s0
 
 # Lights
 /sys/class/leds(/.*)?                                                   u:object_r:sysfs_leds:s0
@@ -131,7 +132,10 @@
 /(system/vendor|vendor)/bin/timekeep                                    u:object_r:timekeep_exec:s0
 
 # Touch features
-/(vendor|system/vendor)/bin/hw/vendor\.lineage\.touch@1\.0-service\.oneplus2     u:object_r:hal_lineage_touch_default_exec:s0
+/(vendor|system/vendor)/bin/hw/vendor\.lineage\.touch@1\.0-service\.max1     u:object_r:hal_lineage_touch_default_exec:s0
 
 # Vulkan
 /(vendor|system/vendor)/lib(64)?/vulkan\.[a-z0-9]*\.so             u:object_r:same_process_hal_file:s0
+
+# NFC
+/dev/pn547                                      u:object_r:nfc_device:s0

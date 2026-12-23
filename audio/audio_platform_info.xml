@@ -24,21 +24,14 @@
 <!-- BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,  -->
 <!-- OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN -->
 <!-- IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.                          -->
+<!-- LeEco Le Max (max1): speaker is an NXP TFA9890 on PRI_MI2S ("smartpa" paths in the LeEco mixer_paths) -->
 <audio_platform_info>
     <acdb_ids>
         <device name="SND_DEVICE_OUT_SPEAKER_PROTECTED" acdb_id="124"/>
-        <device name="SND_DEVICE_OUT_SPEAKER" acdb_id="81" />
-        <device name="SND_DEVICE_OUT_VOICE_SPEAKER" acdb_id="15" />
-        <device name="SND_DEVICE_OUT_HEADPHONES" acdb_id="94" />
-        <device name="SND_DEVICE_IN_HANDSET_MIC" acdb_id="42" />
-        <device name="SND_DEVICE_IN_CAMCORDER_MIC" acdb_id="35" />
-        <device name="SND_DEVICE_IN_VOICE_REC_MIC" acdb_id="119" />
-        <device name="SND_DEVICE_IN_VOICE_HEADSET_MIC" acdb_id="23" />
     </acdb_ids>
     <backend_names>
-        <device name="SND_DEVICE_OUT_SPEAKER" backend="speaker" />
-        <device name="SND_DEVICE_OUT_VOICE_SPEAKER" backend="speaker" />
-        <device name="SND_DEVICE_OUT_SPEAKER_AND_HEADPHONES" backend="speaker-and-headphones" />
+        <device name="SND_DEVICE_OUT_SPEAKER" backend="smartpa" />
+        <device name="SND_DEVICE_OUT_SPEAKER_AND_HEADPHONES" backend="smartpa-and-headphones" />
     </backend_names>
     <bit_width_configs>
         <device name="SND_DEVICE_OUT_SPEAKER" bit_width="24"/>

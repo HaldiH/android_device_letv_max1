@@ -27,8 +27,12 @@ cc_library_shared {
 
 cc_library_shared {
     name: "libaudioclient_shim.msm8994",
-    srcs: ["libaudioclient_shim.cpp"],
-    shared_libs: ["libaudioclient"],
+    srcs: ["libaudioclient_shim_vendor.cpp"],
+    shared_libs: [
+        "liblog",
+        "libutils",
+    ],
+    vendor: true,
 }
 
 cc_library_shared {
@@ -60,14 +64,12 @@ cc_library_shared {
 // vendor_available, so linking them from this vendor module installs them
 // to the vendor partition where the blobs can find them.
 cc_library_shared {
-    name: "liboneplus2_vendor_compat",
+    name: "libmax1_vendor_compat",
     vendor: true,
     srcs: ["libnetutils_pull.cpp"],
     shared_libs: [
         "libnetutils",
-        "libhwbinder",
         "libhidlbase",
-        "libhidltransport",
         "libpower",
     ],
     compile_multilib: "both",
@@ -78,7 +80,7 @@ cc_library_shared {
 // See libandroid_shim.cpp. Installed as libandroid.so via the install_symlink
 // modules below (a unique module name avoids clashing with the system libandroid).
 cc_library_shared {
-    name: "libandroid_oneplus2_shim",
+    name: "libandroid_max1_shim",
     vendor: true,
     srcs: ["libandroid_shim.cpp"],
     compile_multilib: "both",
@@ -88,12 +90,47 @@ install_symlink {
     name: "vendor_libandroid_symlink32",
     vendor: true,
     installed_location: "lib/libandroid.so",
-    symlink_target: "libandroid_oneplus2_shim.so",
+    symlink_target: "libandroid_max1_shim.so",
 }
 
 install_symlink {
     name: "vendor_libandroid_symlink64",
     vendor: true,
     installed_location: "lib64/libandroid.so",
-    symlink_target: "libandroid_oneplus2_shim.so",
+    symlink_target: "libandroid_max1_shim.so",
+}
+
+// max1: EUI 5.8 camera HAL blob support (see docs/PORTING.md)
+cc_library_shared {
+    name: "libshim_camera",
+    vendor: true,
+    compile_multilib: "32",
+    srcs: ["camera_shim.cpp"],
+    shared_libs: ["libdl", "liblog", "libcamera_metadata", "libcutils"],
+    header_libs: ["libhardware_headers", "libsystem_headers"],
+    include_dirs: ["system/media/camera/include"],
+}
+
+cc_library_shared {
+    name: "libshim3a",
+    vendor: true,
+    compile_multilib: "32",
+    srcs: ["q3a_free_shim.c"],
+    shared_libs: ["libcutils", "libdl", "liblog"],
+    // malloc_usable_size() is needed to size the stats buffers (FORTIFY 3 forbids it)
+    cflags: ["-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2"],
+}
+
+cc_library_shared {
+    name: "libcamera_clien6",
+    vendor: true,
+    compile_multilib: "32",
+    srcs: [
+        "camera_metadata_a6.cpp",
+        "CameraParameters_vendor.cpp",
+    ],
+    shared_libs: ["libcamera_metadata", "libcutils", "libutils", "liblog"],
+    header_libs: ["libsystem_headers"],
+    include_dirs: ["frameworks/av/camera/include"],
+    cflags: ["-Wno-unused-parameter"],
 }
