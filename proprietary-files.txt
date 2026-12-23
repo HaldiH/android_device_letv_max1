@@ -1,4 +1,4 @@
-# max1 proprietary blobs, generated from vendor/letv/max1 (see ~/android/max1/NOTES.md).
+# max1 proprietary blobs, generated from vendor/letv/max1.
 # Two sources: LeEco EUI 5.8 (X900, 5.8.025D, /system dump) and OnePlus 2 OxygenOS 3.6.0
 # (mukul2259 proprietary_vendor_oneplus lineage-18.1). extract-files.sh can only pull
 # from one source per run: use the matching section/source for each part.
@@ -440,7 +440,7 @@ vendor/lib64/hw/keystore.msm8994.so
 # vendor/qcril.db
 vendor/qcril.db
 
-# ===== LeEco EUI 5.8, binary-patched (regenerate with ~/android/max1/regen_patched_blobs.py) =====
+# ===== LeEco EUI 5.8, binary-patched (regenerate with tools/regen_patched_blobs.py) =====
 # HMI->HMX, libcamera_client->libcamera_clien6
 lib/hw/camera.msm8994.so:vendor/lib/hw/camera.msm8994.so
 # TA kmota->kmotX

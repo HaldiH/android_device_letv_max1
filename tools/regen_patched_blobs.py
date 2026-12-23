@@ -5,7 +5,7 @@ Usage: regen_patched_blobs.py [--check | --write]
   --check (default): patch into a temp dir and compare with vendor/letv/max1
   --write: also copy the results into vendor/letv/max1/proprietary
 
-Patches (why: see ~/android/max1/NOTES.md and libshims/ sources):
+Patches (why: see the libshims/ sources):
   camera.msm8994.so      .dynstr HMI -> HMX (libshim_camera exports the wrapper HMI)
                          DT_NEEDED libcamera_client.so -> libcamera_clien6.so (A6 CameraMetadata)
   gatekeeper.msm8994.so  TA name kmota -> kmotX (load fails -> falls back to the keymaster TA,
